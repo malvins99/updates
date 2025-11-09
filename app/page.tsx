@@ -1,65 +1,142 @@
-import Image from "next/image";
+'use client'
 
-export default function Home() {
+import { useState, FormEvent } from 'react'
+import { supabase } from '../lib/supabaseClient'
+import { useRouter } from 'next/navigation'
+
+export default function LoginPage() {
+  const router = useRouter()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  const handleLogin = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+
+    // 1️⃣ Login Supabase Auth
+    const { data: loginData, error: loginError } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    })
+
+    if (loginError || !loginData.user) {
+      setError('Email atau password salah!')
+      return
+    }
+
+    const user = loginData.user
+
+    // 2️⃣ Ambil data dari tabel siswa/guru
+    let userData: any = null
+    let userError: any = null
+
+    // cek di siswa
+    const { data: siswaData, error: siswaError } = await supabase
+      .from('siswa')
+      .select('nama, role')
+      .eq('user_id', user.id)
+      .single()
+
+    if (siswaData) {
+      userData = siswaData
+      userError = siswaError
+    } else {
+      // jika tidak ada di siswa, cek guru
+      const { data: guruData, error: guruError } = await supabase
+        .from('guru')
+        .select('nama, role')
+        .eq('user_id', user.id)
+        .single()
+
+      userData = guruData
+      userError = guruError
+    }
+
+    if (userError || !userData) {
+      setError('Data pengguna tidak ditemukan. Silakan hubungi admin.')
+      return
+    }
+
+    // 3️⃣ Simpan ke localStorage
+    localStorage.setItem('userEmail', user.email!)
+    localStorage.setItem('userRole', userData.role)
+    localStorage.setItem('userNama', userData.nama)
+    localStorage.setItem('userId', user.id)
+
+    // 4️⃣ Redirect ke dashboard sesuai role
+    if (userData.role === 'guru') {
+      router.push('/dashboard')
+    } else {
+      router.push('/dashboard')
+    }
+  }
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <main
+      style={{
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        height: '100vh',
+        flexDirection: 'column',
+        backgroundColor: '#000',
+        color: '#fff',
+      }}
+    >
+      <h1 style={{ fontSize: '24px', marginBottom: '16px' }}>Login PKL</h1>
+
+      <form
+        onSubmit={handleLogin}
+        style={{ display: 'flex', flexDirection: 'column', width: '250px' }}
+      >
+        <input
+          type="email"
+          placeholder="Email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          style={{ marginBottom: '10px', padding: '8px' }}
+          required
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
-  );
+
+        <input
+          type="password"
+          placeholder="Kata sandi"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          style={{ marginBottom: '10px', padding: '8px' }}
+          required
+        />
+
+        <button
+          type="submit"
+          style={{
+            padding: '8px',
+            background: '#0070f3',
+            color: 'white',
+            border: 'none',
+            cursor: 'pointer',
+          }}
+        >
+          Masuk
+        </button>
+
+        {error && <p style={{ color: 'red', marginTop: '8px' }}>{error}</p>}
+      </form>
+
+      <button
+        onClick={() => router.push('/register')}
+        style={{
+          marginTop: '16px',
+          background: 'transparent',
+          color: '#00bfff',
+          border: 'none',
+          textDecoration: 'underline',
+          cursor: 'pointer',
+        }}
+      >
+        Belum punya akun? Daftar di sini
+      </button>
+    </main>
+  )
 }
