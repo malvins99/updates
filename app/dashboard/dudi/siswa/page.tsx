@@ -231,7 +231,7 @@ export default function DudiSiswaPage() {
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
           <motion.div
             initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
+            animate={{ scale: 1, opacity: 9 }}
             className="bg-neutral-950 border border-neutral-800 rounded-2xl p-6 w-[400px] shadow-xl"
           >
             <h2 className="text-xl font-bold mb-3 text-white">
