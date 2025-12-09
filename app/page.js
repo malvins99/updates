@@ -12,33 +12,63 @@ export default function LoginPage() {
 
   const handleLogin = async (e) => {
     e.preventDefault()
+    setError('')
 
-    // Ambil user dari Supabase berdasarkan email dan password
-    const { data, error } = await supabase
-      .from('users')
-      .select('*')
-      .eq('email', email)
-      .eq('password', password)
-      .single()
+    // 1️⃣ LOGIN PAKAI SUPABASE AUTH
+    const { data: loginData, error: authError } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    })
 
-    if (error || !data) {
+    if (authError || !loginData.user) {
       setError('Email atau password salah!')
       return
     }
 
-    // Simpan data user ke localStorage
-    localStorage.setItem('userEmail', data.email)
-    localStorage.setItem('userRole', data.role)
-    localStorage.setItem('userId', data.id)            // ID siswa/guru → untuk filter logbook
-    localStorage.setItem('userNama', data.nama || '')   // Nama siswa → digunakan di logbook
+    const user = loginData.user
+    const userId = user.id
 
-    // Redirect berdasarkan role
-    if (data.role === 'guru') {
+    // 2️⃣ CARI ROLE DI TABEL SISWA
+    let roleData = null
+
+    const { data: siswa } = await supabase
+      .from('siswa')
+      .select('id, nama, role')
+      .eq('user_id', userId)
+      .maybeSingle()
+
+    if (siswa) roleData = siswa
+
+    // 3️⃣ JIKA BUKAN SISWA, CEK DI TABEL GURU
+    if (!roleData) {
+      const { data: guru } = await supabase
+        .from('guru')
+        .select('id, nama, role')
+        .eq('user_id', userId)
+        .maybeSingle()
+
+      if (guru) roleData = guru
+    }
+
+    // 4️⃣ TIDAK ADA DI TABEL MANA PUN → ERROR
+    if (!roleData) {
+      setError('Akun tidak memiliki role. Hubungi admin.')
+      return
+    }
+
+    // 5️⃣ SIMPAN KE LOCAL STORAGE
+    localStorage.setItem('userEmail', email)
+    localStorage.setItem('userRole', roleData.role)
+    localStorage.setItem('userNama', roleData.nama)
+    localStorage.setItem('userId', userId)
+
+    // 6️⃣ REDIRECT SESUAI ROLE
+    if (roleData.role === 'guru') {
       router.push('/dashboard/guru')
-    } else if (data.role === 'siswa') {
+    } else if (roleData.role === 'siswa') {
       router.push('/dashboard/siswa')
     } else {
-      router.push('/dashboard') // fallback
+      router.push('/dashboard')
     }
   }
 

@@ -21,6 +21,7 @@ interface Logbook {
   kendala: string
   status: string
   catatan_guru?: string | null
+  foto_url?: string | null
 }
 
 export default function LogbookGuruPage() {
@@ -42,15 +43,30 @@ export default function LogbookGuruPage() {
     belum: 0,
   })
 
+  const [page, setPage] = useState(1)
+  const perPage = 6
+  const [totalPages, setTotalPages] = useState(1)
+
+  // === STATE BARU UNTUK MODAL GAMBAR ===
+  const [previewImage, setPreviewImage] = useState<string | null>(null)
+
   const fetchLogbooks = async () => {
     setLoading(true)
     try {
+      const { count } = await supabase
+        .from('logbook')
+        .select('*', { count: 'exact', head: true })
+
+      const total = count || 0
+      setTotalPages(Math.ceil(total / perPage))
+
       const { data, error } = await supabase
         .from('logbook')
         .select('*')
         .order('tanggal', { ascending: false })
-      if (error) console.error(error)
-      else {
+        .range((page - 1) * perPage, page * perPage - 1)
+
+      if (!error) {
         const list = (data ?? []) as Logbook[]
         setLogbooks(list)
         updateSummary(list)
@@ -79,7 +95,7 @@ export default function LogbookGuruPage() {
     const storedRole = localStorage.getItem('userRole') || 'guru'
     setRole(storedRole)
     fetchLogbooks()
-  }, [])
+  }, [page])
 
   if (role !== 'guru') {
     return (
@@ -110,10 +126,7 @@ export default function LogbookGuruPage() {
       .update({ status, catatan_guru: catatan })
       .eq('id', editing.id)
     setSaving(false)
-    if (error) {
-      console.error(error)
-      alert('Gagal menyimpan perubahan')
-    } else {
+    if (!error) {
       setEditing(null)
       fetchLogbooks()
     }
@@ -121,11 +134,10 @@ export default function LogbookGuruPage() {
 
   return (
     <div className="p-6 text-gray-100">
-      {/* Header */}
       <div className="mb-6 flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold mb-1">Verifikasi Logbook</h1>
-          <p className="text-gray-400 text-sm">
+          <h1 className="text-3xl font-bold mb-1 text-black">Verifikasi Logbook</h1>
+          <p className="text-black text-sm">
             Guru dapat memverifikasi logbook siswa di sini.
           </p>
         </div>
@@ -135,27 +147,19 @@ export default function LogbookGuruPage() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
         <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-4 text-center">
           <div className="text-gray-400 text-sm mb-1">Total</div>
-          <div className="text-2xl font-bold text-blue-400">
-            {summary.total}
-          </div>
+          <div className="text-2xl font-bold text-blue-400">{summary.total}</div>
         </div>
         <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-4 text-center">
           <div className="text-gray-400 text-sm mb-1">Disetujui</div>
-          <div className="text-2xl font-bold text-green-400">
-            {summary.disetujui}
-          </div>
+          <div className="text-2xl font-bold text-green-400">{summary.disetujui}</div>
         </div>
         <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-4 text-center">
           <div className="text-gray-400 text-sm mb-1">Ditolak</div>
-          <div className="text-2xl font-bold text-red-400">
-            {summary.ditolak}
-          </div>
+          <div className="text-2xl font-bold text-red-400">{summary.ditolak}</div>
         </div>
         <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-4 text-center">
           <div className="text-gray-400 text-sm mb-1">Belum Diverifikasi</div>
-          <div className="text-2xl font-bold text-yellow-400">
-            {summary.belum}
-          </div>
+          <div className="text-2xl font-bold text-yellow-400">{summary.belum}</div>
         </div>
       </div>
 
@@ -193,68 +197,118 @@ export default function LogbookGuruPage() {
           ))}
         </div>
       ) : filtered.length > 0 ? (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((l) => (
-            <motion.div
-              key={l.id}
-              whileHover={{ scale: 1.02 }}
-              className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 shadow-md hover:shadow-blue-900/20 transition"
+        <div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+            {filtered.map((l) => (
+              <motion.div
+                key={l.id}
+                whileHover={{ scale: 1.02 }}
+                className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 shadow-md hover:shadow-blue-900/20 transition"
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <div className="text-blue-400 font-medium">{l.user_nama}</div>
+                  <span
+                    className={`px-2 py-1 rounded text-xs ${
+                      l.status?.toLowerCase().includes('setuju')
+                        ? 'bg-green-600/30 text-green-400'
+                        : l.status?.toLowerCase().includes('tolak')
+                        ? 'bg-red-600/30 text-red-400'
+                        : 'bg-yellow-600/30 text-yellow-400'
+                    }`}
+                  >
+                    {l.status || 'Belum Diverifikasi'}
+                  </span>
+                </div>
+                <div className="text-sm text-gray-400 mb-3 flex items-center gap-2">
+                  <Clock size={14} /> {l.tanggal}
+                </div>
+
+                {/* ==== FOTO (BARU) ==== */}
+                {l.foto_url && (
+                  <img
+                    src={l.foto_url}
+                    alt="Foto Logbook"
+                    className="w-full h-40 object-cover rounded-lg mb-3 border border-neutral-800 cursor-pointer"
+                    onClick={() => setPreviewImage(l.foto_url!)}
+                  />
+                )}
+
+                <p className="text-gray-300 text-sm font-semibold mb-1">
+                  Kegiatan:
+                </p>
+                <p className="text-gray-400 text-sm mb-2">{l.kegiatan}</p>
+
+                <p className="text-gray-300 text-sm font-semibold mb-1">
+                  Kendala:
+                </p>
+                <p className="text-gray-400 text-sm mb-3">{l.kendala}</p>
+
+                <p className="text-gray-300 text-sm font-semibold mb-1">
+                  Catatan Guru:
+                </p>
+                <p className="text-gray-400 text-sm italic mb-3">
+                  {l.catatan_guru || '-'}
+                </p>
+
+                <div className="flex justify-end">
+                  <button
+                    onClick={() => {
+                      setEditing(l)
+                      setCatatan(l.catatan_guru || '')
+                      setStatus(l.status || '')
+                    }}
+                    className="flex items-center gap-1 text-blue-400 hover:text-blue-300 text-sm"
+                  >
+                    <Edit3 size={14} /> Ubah Status
+                  </button>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+
+          {/* Pagination */}
+          <div className="flex justify-center items-center gap-2 mt-4">
+            <button
+              disabled={page === 1}
+              onClick={() => setPage(page - 1)}
+              className="px-3 py-1 bg-neutral-800 rounded disabled:opacity-50"
             >
-              <div className="flex items-center justify-between mb-2">
-                <div className="text-blue-400 font-medium">{l.user_nama}</div>
-                <span
-                  className={`px-2 py-1 rounded text-xs ${
-                    l.status?.toLowerCase().includes('setuju')
-                      ? 'bg-green-600/30 text-green-400'
-                      : l.status?.toLowerCase().includes('tolak')
-                      ? 'bg-red-600/30 text-red-400'
-                      : 'bg-yellow-600/30 text-yellow-400'
-                  }`}
-                >
-                  {l.status || 'Belum Diverifikasi'}
-                </span>
-              </div>
-              <div className="text-sm text-gray-400 mb-3 flex items-center gap-2">
-                <Clock size={14} /> {l.tanggal}
-              </div>
-
-              <p className="text-gray-300 text-sm font-semibold mb-1">
-                Kegiatan:
-              </p>
-              <p className="text-gray-400 text-sm mb-2">{l.kegiatan}</p>
-
-              <p className="text-gray-300 text-sm font-semibold mb-1">
-                Kendala:
-              </p>
-              <p className="text-gray-400 text-sm mb-3">{l.kendala}</p>
-
-              <p className="text-gray-300 text-sm font-semibold mb-1">
-                Catatan Guru:
-              </p>
-              <p className="text-gray-400 text-sm italic mb-3">
-                {l.catatan_guru || '-'}
-              </p>
-
-              <div className="flex justify-end">
-                <button
-                  onClick={() => {
-                    setEditing(l)
-                    setCatatan(l.catatan_guru || '')
-                    setStatus(l.status || '')
-                  }}
-                  className="flex items-center gap-1 text-blue-400 hover:text-blue-300 text-sm"
-                >
-                  <Edit3 size={14} /> Ubah Status
-                </button>
-              </div>
-            </motion.div>
-          ))}
+              Prev
+            </button>
+            <span className="text-sm text-black ">
+              Page {page} of {totalPages}
+            </span>
+            <button
+              disabled={page === totalPages}
+              onClick={() => setPage(page + 1)}
+              className="px-3 py-1 bg-neutral-800 rounded disabled:opacity-50"
+            >
+              Next
+            </button>
+          </div>
         </div>
       ) : (
         <div className="text-center text-gray-500 italic py-6">
           Tidak ada logbook ditemukan
         </div>
       )}
+
+      {/* ==== POPUP PREVIEW GAMBAR ==== */}
+     {previewImage && (
+          <div
+            className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 cursor-pointer"
+            onClick={() => setPreviewImage(null)}
+          >
+            <motion.img
+              src={previewImage}
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="max-h-[90vh] max-w-[90vw] rounded-xl shadow-lg cursor-default"
+              onClick={(e) => e.stopPropagation()} // supaya klik gambar tidak menutup
+            />
+          </div>
+        )}
+
 
       {/* Edit Modal */}
       {editing && (

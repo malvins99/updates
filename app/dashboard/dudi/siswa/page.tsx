@@ -3,9 +3,11 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabaseClient'
 import { motion } from 'framer-motion'
+import { useRouter } from 'next/navigation'
 import { Building2, Phone, User, Info, Search, Filter } from 'lucide-react'
 
 export default function DudiSiswaPage() {
+  const router = useRouter() 
   const [dudiList, setDudiList] = useState<any[]>([])
   const [filteredList, setFilteredList] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
@@ -15,6 +17,11 @@ export default function DudiSiswaPage() {
 
   const [searchTerm, setSearchTerm] = useState('')
   const [filterStatus, setFilterStatus] = useState('semua')
+
+  // Pagination
+  const [page, setPage] = useState(1)
+  const [limit] = useState(6)
+  const [totalPages, setTotalPages] = useState(1)
 
   useEffect(() => {
     const userData = {
@@ -26,12 +33,21 @@ export default function DudiSiswaPage() {
     setUser(userData)
     if (userData.id) cekLamaran(userData.id)
     fetchDudi()
-  }, [])
+  }, [page])
 
-  // Ambil semua data DUDI
   const fetchDudi = async () => {
     setLoading(true)
-    const { data, error } = await supabase.from('dudi').select('*')
+    const { count: totalCount } = await supabase
+      .from('dudi')
+      .select('id', { count: 'exact', head: true })
+
+    setTotalPages(Math.ceil((totalCount || 0) / limit))
+
+    const { data, error } = await supabase
+      .from('dudi')
+      .select('*')
+      .range((page - 1) * limit, page * limit - 1)
+
     if (!error) {
       setDudiList(data || [])
       setFilteredList(data || [])
@@ -39,7 +55,7 @@ export default function DudiSiswaPage() {
     setLoading(false)
   }
 
-  // Cek apakah siswa sudah melamar
+  // 🔹 Cek lamaran siswa
   const cekLamaran = async (id: string) => {
     const { data } = await supabase
       .from('siswa_magang')
@@ -47,111 +63,120 @@ export default function DudiSiswaPage() {
       .eq('siswa_id', id)
       .maybeSingle()
 
-    if (data) setSudahMelamar(true)
+    setSudahMelamar(!!data)
   }
 
-  // Proses melamar magang
   const handleLamar = async (dudiId: string) => {
+    console.log('User ID:', user.id);
+
     if (!user?.id) return alert('Login dulu!')
     if (sudahMelamar) return alert('Kamu sudah melamar di DUDI lain.')
 
-    // Ambil data siswa
     const { data: siswa, error: errSiswa } = await supabase
       .from('siswa')
       .select('id, nama, nis, kelas, jurusan')
-      .eq('id', user.id)
+      .eq('user_id', user.id)
       .maybeSingle()
+
+      console.log('Siswa data:', siswa);
+      console.log('Siswa error:', errSiswa);
 
     if (errSiswa || !siswa) return alert('Gagal mengambil data siswa.')
 
-    // Ambil data DUDI
-    const { data: dudi } = await supabase
-      .from('dudi')
-      .select('id, nama, alamat, jumlah_siswa, kuota')
-      .eq('id', dudiId)
-      .maybeSingle()
+    const { data: dudi, error: errDudi } = await supabase
+        .from('dudi')
+        .select('id, nama, kuota, jumlah_siswa, alamat')
+        .eq('id', dudiId)
+        .maybeSingle();
+
+      console.log('DUDI data:', dudi);
+      console.log('DUDI error:', errDudi);
+
 
     if (!dudi) return alert('DUDI tidak ditemukan.')
+    if ((dudi.jumlah_siswa ?? 0) >= (dudi.kuota ?? 0)) return alert('Kuota penuh.')
 
-    if ((dudi.jumlah_siswa ?? 0) >= (dudi.kuota ?? 0)) {
-      return alert('Kuota magang sudah penuh.')
-    }
+   const { data: lamaran, error: errInsert } = await supabase
+      .from('siswa_magang')
+      .insert([
+        {
+          siswa_id: siswa.id,
+          nama: siswa.nama,
+          nis: siswa.nis,
+          kelas: siswa.kelas,
+          jurusan: siswa.jurusan,
+          dudi_id: dudi.id,
+          status: 'pending',
+          periode_mulai: null,
+          periode_selesai: null,
+          nilai: null,
+        },
+      ]);
 
-    // Insert ke siswa_magang
-    const { error } = await supabase.from('siswa_magang').insert([
-      {
-        siswa_id: siswa.id,        // UUID asli
-        nama: siswa.nama,
-        nis: siswa.nis,
-        kelas: siswa.kelas,
-        jurusan: siswa.jurusan,
-        dudi_id: dudi.id,          // UUID asli
-        dudi_nama: dudi.nama,
-        dudi_alamat: dudi.alamat,
-        status: 'pending',
-        periode_mulai: null,
-        periode_selesai: null,
-        nilai: null,
-      },
-    ])
-    if (error) return alert('Gagal melamar.')
+      console.log('Insert lamaran data:', lamaran);
+      console.log('Insert lamaran error:', errInsert);
 
-    // Update jumlah_siswa di DUDI
-    await supabase
+
+    if (errInsert) return alert('Gagal mengirim lamaran.')
+
+    const { data: updateData, error: errUpdate } = await supabase
       .from('dudi')
       .update({ jumlah_siswa: (dudi.jumlah_siswa ?? 0) + 1 })
-      .eq('id', dudi.id)
+      .eq('id', dudi.id);
 
+      console.log('Update DUDI data:', updateData);
+      console.log('Update DUDI error:', errUpdate);
+
+
+    // 🔹 langsung update state
     setSudahMelamar(true)
     alert('Lamaran berhasil dikirim!')
-
-    // Redirect ke halaman magang siswa
-    window.location.href = '/dashboard/magang/siswa'
+    router.push('/dashboard/magang/siswa')
   }
 
-  // 🔍 Filter & Search logic
+  // Filter search & status
   useEffect(() => {
     let hasil = [...dudiList]
-
     if (searchTerm.trim() !== '') {
       hasil = hasil.filter(
-        (dudi) =>
-          dudi.nama.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          dudi.alamat.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          dudi.penanggung_jawab.toLowerCase().includes(searchTerm.toLowerCase())
+        (d) =>
+          d.nama.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          d.alamat.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          (d.penanggung_jawab ?? '').toLowerCase().includes(searchTerm.toLowerCase())
       )
     }
-
     if (filterStatus === 'tersedia') {
-      hasil = hasil.filter((dudi) => (dudi.kuota ?? 0) > (dudi.jumlah_siswa ?? 0))
+      hasil = hasil.filter((d) => (d.kuota ?? 0) > (d.jumlah_siswa ?? 0))
     } else if (filterStatus === 'penuh') {
-      hasil = hasil.filter((dudi) => (dudi.kuota ?? 0) <= (dudi.jumlah_siswa ?? 0))
+      hasil = hasil.filter((d) => (d.kuota ?? 0) <= (d.jumlah_siswa ?? 0))
     }
-
     setFilteredList(hasil)
   }, [searchTerm, filterStatus, dudiList])
 
   return (
-    <div className="p-8 text-gray-100">
-      <h1 className="text-3xl font-bold mb-6">Daftar DUDI Tersedia</h1>
+    <div className="p-5 md:p-8 text-gray-100">
+      <h1 className="text-2xl md:text-3xl font-bold text-black ">Daftar DUDI Tersedia</h1>
+      <p className="mb-6 text-sm text black">
+        Pilih tempat magang yang sesuai dengan minatmu. Kamu hanya dapat melamar sekali.
+      </p>
 
-      {/* 🔍 Search & Filter */}
-      <div className="flex flex-wrap gap-3 mb-6 items-center">
-        <div className="relative flex-1 min-w-[250px]">
+      {/* Search & Filter */}
+      <div className="flex flex-col md:flex-row gap-3 mb-6">
+        <div className="relative flex-1 min-w-[200px]">
           <Search size={18} className="absolute left-3 top-2.5 text-gray-400" />
           <input
             type="text"
             placeholder="Cari nama, alamat, atau penanggung jawab..."
-            className="bg-neutral-900 border border-neutral-800 rounded-lg pl-10 pr-3 py-2 w-full text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-blue-600"
+            className="bg-neutral-900 border border-neutral-800 rounded-lg pl-10 pr-3 py-2 w-full"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
 
-        <div className="flex items-center bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-2">
+        <div className="flex items-center bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-2 w-fit">
           <Filter size={18} className="text-gray-400 mr-2" />
           <select
-            className="bg-transparent text-gray-200 text-sm focus:outline-none"
+            className="bg-transparent text-gray-200 text-sm outline-none w-fit"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
           >
@@ -162,34 +187,35 @@ export default function DudiSiswaPage() {
         </div>
       </div>
 
+      {/* LIST */}
       {loading ? (
-        <div className="text-gray-400">Memuat data...</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="bg-neutral-950 border border-neutral-800 rounded-2xl p-5 animate-pulse"></div>
+          ))}
+        </div>
       ) : filteredList.length === 0 ? (
         <div className="text-gray-400 italic">Tidak ada DUDI ditemukan.</div>
       ) : (
-        <div className="flex gap-6 overflow-x-auto pb-4 scrollbar-thin scrollbar-thumb-neutral-700 scrollbar-track-neutral-900">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredList.map((dudi) => (
             <motion.div
               key={dudi.id}
-              whileHover={{ scale: 1.03 }}
-              className="min-w-[260px] max-w-[260px] bg-neutral-950 border border-neutral-800 rounded-2xl p-5 shadow-md hover:shadow-blue-900/20 transition flex flex-col justify-between"
+              whileHover={{ scale: 1.02 }}
+              className="bg-neutral-950 border border-neutral-800 rounded-2xl p-5 shadow-md flex flex-col"
             >
               <div>
-                <h2 className="text-xl font-bold text-white flex items-center gap-2 mb-2">
+                <h2 className="text-xl font-bold flex items-center gap-2 mb-2">
                   <Building2 size={20} className="text-blue-500" /> {dudi.nama}
                 </h2>
-
-                <p className="text-sm text-gray-400 flex items-center gap-1 mb-1">
+                <p className="text-sm text-gray-400 flex items-center gap-1">
                   <User size={14} /> {dudi.penanggung_jawab || '-'}
                 </p>
-
                 <p className="text-sm text-gray-400 flex items-center gap-1 mb-2">
                   <Phone size={14} /> {dudi.telepon || '-'}
                 </p>
-
-                <p className="text-gray-400 text-sm leading-relaxed line-clamp-4">
-                  {dudi.deskripsi ||
-                    'Perusahaan ini menyediakan kesempatan magang bagi siswa untuk mengembangkan keterampilan profesional.'}
+                <p className="text-sm text-gray-400 line-clamp-4">
+                  {dudi.deskripsi || 'Perusahaan ini menyediakan kesempatan magang untuk siswa.'}
                 </p>
               </div>
 
@@ -211,7 +237,7 @@ export default function DudiSiswaPage() {
                   className={`px-3 py-2 rounded-md text-sm font-semibold ${
                     sudahMelamar
                       ? 'bg-neutral-700 text-gray-400 cursor-not-allowed'
-                      : 'bg-blue-600 hover:bg-blue-700 text-white'
+                      : 'bg-blue-600 hover:bg-blue-700'
                   }`}
                 >
                   {sudahMelamar
@@ -226,20 +252,47 @@ export default function DudiSiswaPage() {
         </div>
       )}
 
-      {/* Pop-up Detail */}
+      {/* Pagination */}
+      <div className="flex justify-center items-center gap-2 mt-6">
+        <button
+          disabled={page === 1}
+          onClick={() => setPage(page - 1)}
+          className="px-3 py-1 bg-neutral-800 rounded disabled:opacity-50"
+        >
+          Prev
+        </button>
+        <span className="text-sm text-black">
+          Page {page} / {totalPages}
+        </span>
+        <button
+          disabled={page === totalPages}
+          onClick={() => setPage(page + 1)}
+          className="px-3 py-1 bg-neutral-800 rounded disabled:opacity-50"
+        >
+          Next
+        </button>
+      </div>
+
+      {/* Modal Detail */}
       {selectedDudi && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
           <motion.div
             initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 9 }}
-            className="bg-neutral-950 border border-neutral-800 rounded-2xl p-6 w-[400px] shadow-xl"
+            animate={{ scale: 1, opacity: 1 }}
+            className="bg-neutral-950 border border-neutral-800 rounded-2xl p-6 w-[90%] max-w-[400px]"
           >
-            <h2 className="text-xl font-bold mb-3 text-white">
-              {selectedDudi.nama}
-            </h2>
+            <h2 className="text-xl font-bold mb-3">{selectedDudi.nama}</h2>
+
             <p className="text-gray-400 text-sm leading-relaxed mb-4">
-              {selectedDudi.deskripsi ||
-                'Perusahaan ini menyediakan kesempatan magang bagi siswa untuk mengembangkan keterampilan profesional di lingkungan kerja nyata.'}
+              {selectedDudi.deskripsi || 'Perusahaan ini menyediakan kesempatan magang bagi siswa.'}
+            </p>
+
+            <p className="text-gray-400 text-sm mb-3">
+              <strong>Alamat:</strong> {selectedDudi.alamat || '-'}
+            </p>
+
+            <p className="text-gray-400 text-sm mb-4">
+              <strong>Kuota:</strong> {selectedDudi.jumlah_siswa ?? 0} / {selectedDudi.kuota ?? 0}
             </p>
 
             <div className="flex justify-end">

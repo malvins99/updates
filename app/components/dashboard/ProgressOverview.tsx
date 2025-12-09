@@ -9,13 +9,11 @@ export default function ProgressOverview() {
 
   useEffect(() => {
     const fetchData = async () => {
-      // 🔹 Ambil total siswa magang aktif
       const { count: siswaAktif } = await supabase
         .from('siswa_magang')
         .select('*', { count: 'exact', head: true })
         .eq('status', 'aktif')
 
-      // 🔹 Ambil total semua logbook dari semua siswa
       const { count: totalLogbook } = await supabase
         .from('logbook')
         .select('*', { count: 'exact', head: true })
@@ -28,37 +26,72 @@ export default function ProgressOverview() {
   }, [])
 
   return (
-    <Card className="bg-neutral-950 border border-neutral-800 h-fit">
-      <CardContent className="p-5">
-        <p className="text-lg font-semibold text-neutral-200 mb-3">Progress Overview</p>
+    <Card
+      className="
+        bg-gradient-to-br from-neutral-100 via-white to-neutral-200
+        border border-neutral-300/60
+        shadow-[0_0_20px_rgba(0,0,0,0.08)]
+        rounded-2xl
+        h-fit
+      "
+    >
+      <CardContent className="p-6">
 
-        {/* 🔵 Siswa Aktif Magang */}
-        <div>
+        {/* 🔥 Judul Gradasi Merah → Oyen → Putih Soft */}
+        <p
+          className="
+            text-lg font-extrabold tracking-wide mb-4
+            bg-gradient-to-r from-red-400/80 via-orange-300/80 to-white
+            bg-clip-text text-transparent
+          "
+        >
+          Progress Overview
+        </p>
+
+        {/* ============================= */}
+        {/*     Siswa Aktif Magang        */}
+        {/* ============================= */}
+        <div className="mb-5">
           <div className="flex justify-between">
-            <p className="text-sm text-gray-400">Siswa Aktif Magang</p>
-            <p className="text-sm text-neutral-300">{aktif}</p>
+            <p className="text-sm text-neutral-700">Siswa Aktif Magang</p>
+            <p className="text-sm text-neutral-900 font-semibold">{aktif}</p>
           </div>
-          <div className="w-full h-2 bg-neutral-800 rounded mt-1">
+
+          {/* progress bar */}
+          <div className="w-full h-2 bg-neutral-300/40 rounded mt-1 overflow-hidden">
             <div
-              className="h-full bg-blue-600 rounded"
+              className="
+                h-full rounded
+                bg-gradient-to-r from-red-300/80 via-orange-300/80 to-white
+                shadow-sm
+              "
               style={{ width: `${aktif}%` }}
             ></div>
           </div>
         </div>
 
-        {/* 🟢 Semua Logbook */}
-        <div className="mt-4">
+        {/* ============================= */}
+        {/*         Semua Logbook         */}
+        {/* ============================= */}
+        <div>
           <div className="flex justify-between">
-            <p className="text-sm text-gray-400">Semua Logbook</p>
-            <p className="text-sm text-neutral-300">{logbook}</p>
+            <p className="text-sm text-neutral-700">Semua Logbook</p>
+            <p className="text-sm text-neutral-900 font-semibold">{logbook}</p>
           </div>
-          <div className="w-full h-2 bg-neutral-800 rounded mt-1">
+
+          {/* progress bar */}
+          <div className="w-full h-2 bg-neutral-300/40 rounded mt-1 overflow-hidden">
             <div
-              className="h-full bg-green-600 rounded"
+              className="
+                h-full rounded
+                bg-gradient-to-r from-red-300/80 via-orange-300/80 to-white
+                shadow-sm
+              "
               style={{ width: `${logbook}%` }}
             ></div>
           </div>
         </div>
+
       </CardContent>
     </Card>
   )

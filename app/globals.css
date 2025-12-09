@@ -119,16 +119,16 @@
 
 ::-webkit-scrollbar {
   width: 8px;
-  background-color: #000; /* warna latar scrollbar (gelap) */
+  background-color: #000;
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: #111; /* batang scroll sedikit berbeda agar tetap bisa digunakan */
+  background-color: #111;
   border-radius: 8px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: #222; /* sedikit lebih terang saat hover */
+  background-color: #222;
 }
 
 /* Untuk Firefox */
@@ -137,9 +137,28 @@
   scrollbar-color: #111 #000;
 }
 
-
 @layer base {
   body {
     @apply bg-white text-black antialiased;
   }
+}
+
+/* ------------------------------------------------------ */
+/* 🔥 FIX TAMBAHAN UNTUK HILANGKAN OUTLINE / BORDER HITAM */
+/* ------------------------------------------------------ */
+
+/* Hilangkan outline hitam/ungu/biru dari browser */
+*:focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+*:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Hilangkan highlight hitam saat ditekan (mobile/Chrome) */
+button, a, input, textarea {
+  -webkit-tap-highlight-color: transparent !important;
 }
