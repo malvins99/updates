@@ -49,7 +49,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-white via-[#FFF9EF] to-[#FFF3DA] text-white flex overflow-hidden font-sans relative">
+    <div className="min-h-screen bg-linear-to-b from-white via-[#FFF9EF] to-[#FFF3DA] text-white flex overflow-hidden font-sans relative">
 
       {/* === ORANGE BUBBLES === */}
       <div className="absolute top-0 left-0 w-full h-full pointer-events-none">
